@@ -1,0 +1,136 @@
+/*
+ * Hidden project-board columns (for example "Done").
+ *
+ * Normally the column is not displayed. While a card is dragged, the hidden
+ * column appears as a fixed bar at the bottom of the viewport with a large
+ * drop area. Fixed positioning keeps it out of the board's flex flow, so the
+ * other columns never move — including on narrow screens and while the board
+ * is scrolled horizontally.
+ */
+
+#project-board > .project-column.project-column-hidden {
+  display: none;
+}
+
+/* Keep the visible columns centered without relying on :first-child/:last-child,
+   because the hidden column can still be the last child in the DOM. */
+#project-board > .project-column.project-column-first-visible {
+  margin-left: auto !important;
+}
+
+#project-board > .project-column.project-column-last-visible {
+  margin-right: auto !important;
+}
+
+#project-board:has(.issue-card.card-ghost) > .project-column.project-column-hidden,
+#project-board:has(.issue-card.sortable-chosen) > .project-column.project-column-hidden {
+  display: flex;
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: max(1rem, env(safe-area-inset-left));
+  top: auto;
+  transform: none;
+  width: auto;
+  min-width: 0;
+  height: 76px;
+  margin: 0 !important;
+  padding: 0.35rem 0.6rem;
+  z-index: 1200;
+  flex-direction: row;
+  align-items: center;
+  border: 2px dashed var(--color-secondary-dark-2, #999);
+  border-radius: var(--border-radius);
+  background: var(--color-body, #fff) !important;
+  color: var(--color-text, #222) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  /* Give the user a moment to start moving before the bar becomes a hit target. */
+  visibility: hidden;
+  opacity: 0;
+  animation: project-done-drop-appear 0.01s linear 0.2s forwards;
+}
+
+@keyframes project-done-drop-appear {
+  to {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
+#project-board > .project-column.project-column-hidden:hover {
+  border-color: var(--color-primary, #4183c4);
+}
+
+.project-column-hidden .project-column-header {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.project-column-hidden .project-column-header .ui.dropdown,
+.project-column-hidden > .divider {
+  display: none !important;
+}
+
+.project-column-hidden .project-column-title-text {
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  white-space: nowrap;
+  font-weight: 600;
+  max-height: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-column-hidden > .ui.cards {
+  flex: 1;
+  min-height: 0;
+  align-self: stretch;
+  overflow: hidden;
+}
+
+.project-column-hidden .issue-card {
+  display: none !important;
+}
+
+/* Visible hint in the drop area. */
+.project-column-hidden > .ui.cards::after {
+  content: "Drop here";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 0.85rem;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Keep the drag placeholder visible so the drop position is clear. */
+.project-column-hidden .issue-card.card-ghost {
+  display: block !important;
+  height: 36px;
+  margin: 4px 0;
+  border: 2px dashed var(--color-primary, #4183c4) !important;
+  border-radius: var(--border-radius);
+  background: transparent !important;
+}
+
+.project-column-hidden .issue-card.card-ghost * {
+  opacity: 0 !important;
+}
+
+/* A little more room on small screens. The bar stays fixed, so nothing shifts. */
+@media (max-width: 700px) {
+  #project-board:has(.issue-card.card-ghost) > .project-column.project-column-hidden,
+  #project-board:has(.issue-card.sortable-chosen) > .project-column.project-column-hidden {
+    right: max(0.5rem, env(safe-area-inset-right));
+    bottom: max(0.5rem, env(safe-area-inset-bottom));
+    left: max(0.5rem, env(safe-area-inset-left));
+    height: 84px;
+    padding: 0.35rem 0.5rem;
+  }
+}

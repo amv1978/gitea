@@ -1,0 +1,107 @@
+name: build-patched
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Gitea upstream version (e.g. 28.4.0)"
+        required: true
+        type: string
+  push:
+    branches:
+      - "patches/**"
+  tags:
+    - "patched-*"
+
+permissions:
+  contents: read
+
+env:
+  GOFLAGS: -trimpath
+  TAGS: bindata sqlite sqlite_unlock_notify
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - id: resolve
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            v="${INPUT_VERSION}"
+          elif [[ "$REF_NAME" == patches/v* ]]; then
+            v="${REF_NAME#patches/v}"
+          elif [[ "$REF_NAME" == patched-* ]]; then
+            v="${REF_NAME#patched-}"
+          else
+            v="$(git ls-remote --tags --refs https://github.com/go-gitea/gitea.git 'v28.*' \
+                 | sed 's#.*refs/tags/v##' | sort -V | tail -1)"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "resolved version: $v"
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Extract frontend assets from the official binary
+        env:
+          VER: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          url="https://dl.gitea.com/gitea/${VER}/gitea-${VER}-linux-amd64"
+          echo "downloading $url"
+          curl -fsSL -o /tmp/gitea-official "$url"
+          chmod +x /tmp/gitea-official
+          /tmp/gitea-official embedded extract --destination /tmp/embedded --overwrite '**'
+          test -f /tmp/embedded/public/assets/.vite/manifest.json
+          mkdir -p public
+          cp -a /tmp/embedded/public/. public/
+
+      - name: Generate bindata
+        run: |
+          set -euo pipefail
+          go generate -tags bindata \
+            ./modules/migration ./modules/options ./modules/public ./modules/templates
+
+      - name: Build
+        env:
+          VER: ${{ needs.version.outputs.version }}
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=1 go build \
+            -tags "bindata sqlite sqlite_unlock_notify" \
+            -ldflags "-s -w -X main.Version=${VER} -X main.Tags=bindata,sqlite,sqlite_unlock_notify" \
+            -o "dist/gitea-patched-${VER}-linux-${GOARCH}" .
+
+      - name: Checksum
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum "gitea-patched-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}" \
+            > "gitea-patched-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}.sha256"
+          cat ./*.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gitea-patched-${{ needs.version.outputs.version }}-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error

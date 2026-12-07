@@ -1,0 +1,109 @@
+diff --git a/modules/setting/project.go b/modules/setting/project.go
+index 803e933..b056cb0 100644
+--- a/modules/setting/project.go
++++ b/modules/setting/project.go
+@@ -3,6 +3,8 @@
+ 
+ package setting
+ 
++import "strings"
++
+ // Project settings
+ var (
+ 	Project = struct {
+@@ -12,8 +14,16 @@ var (
+ 		ProjectBoardBasicKanbanType: []string{"To Do", "In Progress", "Done"},
+ 		ProjectBoardBugTriageType:   []string{"Needs Triage", "High Priority", "Low Priority", "Closed"},
+ 	}
++
++	// ProjectHiddenColumns lists project-board column titles that are not rendered.
++	// Columns and their cards stay in the database; only the board view is filtered.
++	ProjectHiddenColumns []string
+ )
+ 
+ func loadProjectFrom(rootCfg ConfigProvider) {
+ 	mustMapSetting(rootCfg, "project", &Project)
++	ProjectHiddenColumns = rootCfg.Section("project").Key("HIDDEN_COLUMNS").Strings(",")
++	for i, title := range ProjectHiddenColumns {
++		ProjectHiddenColumns[i] = strings.TrimSpace(title)
++	}
+ }
+diff --git a/routers/web/repo/projects.go b/routers/web/repo/projects.go
+index aef974b..d4a586e 100644
+--- a/routers/web/repo/projects.go
++++ b/routers/web/repo/projects.go
+@@ -280,6 +280,42 @@ func EditProjectPost(ctx *context.Context) {
+ 	}
+ }
+ 
++// markHiddenProjectColumns returns IDs of board columns whose titles are configured as hidden.
++// It never touches the database: hidden columns and their cards stay intact.
++func markHiddenProjectColumns(columns project_model.ColumnList, hiddenTitles []string) map[int64]bool {
++	hiddenIDs := make(map[int64]bool)
++	if len(hiddenTitles) == 0 {
++		return hiddenIDs
++	}
++	hiddenTitlesSet := make(map[string]struct{}, len(hiddenTitles))
++	for _, title := range hiddenTitles {
++		title = strings.ToLower(strings.TrimSpace(title))
++		if title != "" {
++			hiddenTitlesSet[title] = struct{}{}
++		}
++	}
++	for _, c := range columns {
++		if _, hiddenColumn := hiddenTitlesSet[strings.ToLower(strings.TrimSpace(c.Title))]; hiddenColumn {
++			hiddenIDs[c.ID] = true
++		}
++	}
++	return hiddenIDs
++}
++
++// firstAndLastVisibleColumnIDs returns the IDs of the first and last columns that are not hidden.
++func firstAndLastVisibleColumnIDs(columns project_model.ColumnList, hiddenIDs map[int64]bool) (firstID, lastID int64) {
++	for _, c := range columns {
++		if hiddenIDs[c.ID] {
++			continue
++		}
++		if firstID == 0 {
++			firstID = c.ID
++		}
++		lastID = c.ID
++	}
++	return firstID, lastID
++}
++
+ // ViewProject renders the project with board view
+ func ViewProject(ctx *context.Context) {
+ 	project, err := project_model.GetProjectByID(ctx, ctx.PathParamInt64("id"))
+@@ -302,6 +338,17 @@ func ViewProject(ctx *context.Context) {
+ 		return
+ 	}
+ 
++	hiddenColumnIDs := markHiddenProjectColumns(columns, setting.ProjectHiddenColumns)
++	if !ctx.Repo.Permission.CanWrite(unit.TypeProjects) {
++		// Readers do not need drag targets: keep the board exactly as before.
++		columns = slices.DeleteFunc(columns, func(c *project_model.Column) bool { return hiddenColumnIDs[c.ID] })
++		hiddenColumnIDs = map[int64]bool{}
++	}
++	firstVisibleColumnID, lastVisibleColumnID := firstAndLastVisibleColumnIDs(columns, hiddenColumnIDs)
++	ctx.Data["HiddenColumnIDs"] = hiddenColumnIDs
++	ctx.Data["FirstVisibleColumnID"] = firstVisibleColumnID
++	ctx.Data["LastVisibleColumnID"] = lastVisibleColumnID
++
+ 	preparedLabelFilter := issue.PrepareFilterIssueLabels(ctx, ctx.Repo.Repository.ID, ctx.Repo.Owner)
+ 	if ctx.Written() {
+ 		return
+diff --git a/templates/projects/view.tmpl b/templates/projects/view.tmpl
+index 2e71998..344630c 100644
+--- a/templates/projects/view.tmpl
++++ b/templates/projects/view.tmpl
+@@ -79,7 +79,8 @@
+ 
+ 	<div id="project-board" class="board {{if $canWriteProject}}sortable{{end}}" data-project-board-writable="{{$canWriteProject}}" {{if $canWriteProject}}data-url="{{$.Link}}/move"{{end}}>
+ 		{{range .Columns}}
+-			<div class="project-column" {{if .Color}}style="background: {{.Color}} !important; color: {{ContrastColor .Color}} !important"{{end}} data-id="{{.ID}}" data-sorting="{{.Sorting}}" data-url="{{$.Link}}/{{.ID}}">
++			{{$isHidden := index $.HiddenColumnIDs .ID}}
++			<div class="project-column{{if $isHidden}} project-column-hidden{{end}}{{if eq .ID $.FirstVisibleColumnID}} project-column-first-visible{{end}}{{if eq .ID $.LastVisibleColumnID}} project-column-last-visible{{end}}" {{if .Color}}style="background: {{.Color}} !important; color: {{ContrastColor .Color}} !important"{{end}} data-id="{{.ID}}" data-sorting="{{.Sorting}}" data-url="{{$.Link}}/{{.ID}}">
+ 				<div class="project-column-header{{if $canWriteProject}} tw-cursor-grab{{end}}">
+ 					<div class="ui circular label project-column-issue-count">
+ 						{{.NumIssues}}
