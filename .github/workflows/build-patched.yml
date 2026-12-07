@@ -83,10 +83,18 @@ jobs:
           go generate -tags bindata \
             ./modules/migration ./modules/options ./modules/public ./modules/templates
 
+      - name: Install cross compiler for arm64
+        if: matrix.arch == 'arm64'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
       - name: Build
         env:
           VER: ${{ needs.version.outputs.version }}
           GOARCH: ${{ matrix.arch }}
+          CC: ${{ matrix.arch == 'arm64' && 'aarch64-linux-gnu-gcc' || 'gcc' }}
         run: |
           set -euo pipefail
           CGO_ENABLED=1 go build \
