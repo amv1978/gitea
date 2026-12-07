@@ -10,8 +10,8 @@ on:
   push:
     branches:
       - "patches/**"
-  tags:
-    - "patched-*"
+    tags:
+      - "patched-*"
 
 permissions:
   contents: read
