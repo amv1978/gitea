@@ -286,6 +286,42 @@ func EditProjectPost(ctx *context.Context) {
 	}
 }
 
+// markHiddenProjectColumns returns IDs of board columns whose titles are configured as hidden.
+// It never touches the database: hidden columns and their cards stay intact.
+func markHiddenProjectColumns(columns project_model.ColumnList, hiddenTitles []string) map[int64]bool {
+	hiddenIDs := make(map[int64]bool)
+	if len(hiddenTitles) == 0 {
+		return hiddenIDs
+	}
+	hiddenTitlesSet := make(map[string]struct{}, len(hiddenTitles))
+	for _, title := range hiddenTitles {
+		title = strings.ToLower(strings.TrimSpace(title))
+		if title != "" {
+			hiddenTitlesSet[title] = struct{}{}
+		}
+	}
+	for _, c := range columns {
+		if _, hiddenColumn := hiddenTitlesSet[strings.ToLower(strings.TrimSpace(c.Title))]; hiddenColumn {
+			hiddenIDs[c.ID] = true
+		}
+	}
+	return hiddenIDs
+}
+
+// firstAndLastVisibleColumnIDs returns the IDs of the first and last columns that are not hidden.
+func firstAndLastVisibleColumnIDs(columns project_model.ColumnList, hiddenIDs map[int64]bool) (firstID, lastID int64) {
+	for _, c := range columns {
+		if hiddenIDs[c.ID] {
+			continue
+		}
+		if firstID == 0 {
+			firstID = c.ID
+		}
+		lastID = c.ID
+	}
+	return firstID, lastID
+}
+
 // ViewProject renders the project with board view
 func ViewProject(ctx *context.Context) {
 	project, err := project_model.GetProjectByID(ctx, ctx.PathParamInt64("id"))
@@ -307,6 +343,17 @@ func ViewProject(ctx *context.Context) {
 		ctx.ServerError("GetColumns", err)
 		return
 	}
+
+	hiddenColumnIDs := markHiddenProjectColumns(columns, setting.ProjectHiddenColumns)
+	if !ctx.Repo.Permission.CanWrite(unit.TypeProjects) {
+		// Readers do not need drag targets: keep the board exactly as before.
+		columns = slices.DeleteFunc(columns, func(c *project_model.Column) bool { return hiddenColumnIDs[c.ID] })
+		hiddenColumnIDs = map[int64]bool{}
+	}
+	firstVisibleColumnID, lastVisibleColumnID := firstAndLastVisibleColumnIDs(columns, hiddenColumnIDs)
+	ctx.Data["HiddenColumnIDs"] = hiddenColumnIDs
+	ctx.Data["FirstVisibleColumnID"] = firstVisibleColumnID
+	ctx.Data["LastVisibleColumnID"] = lastVisibleColumnID
 
 	preparedLabelFilter := issue.PrepareFilterIssueLabels(ctx, ctx.Repo.Repository.ID, ctx.Repo.Owner)
 	if ctx.Written() {
