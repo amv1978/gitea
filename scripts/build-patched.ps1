@@ -72,7 +72,7 @@ try {
     }
     else {
         if (-not $AssetsFrom) {
-            $url = "https://dl.gitea.com/gitea/$ver/gitea-$ver-windows-4.0-amd64.exe"
+            $url = "https://dl.gitea.com/gitea/$ver/gitea-$ver-windows-amd64.exe"
             $AssetsFrom = Join-Path $env:TEMP "gitea-$ver-official.exe"
             if (-not (Test-Path $AssetsFrom)) {
                 Write-Host "Downloading official binary: $url"
