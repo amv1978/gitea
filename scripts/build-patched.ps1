@@ -46,6 +46,22 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Windows PowerShell turns native stderr output into terminating errors under
+# Stop, while go and gitea print progress there. Run them separately.
+function Invoke-Native {
+    param([string]$FilePath, [string[]]$Arguments)
+
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $FilePath @Arguments
+        return $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $ver = $Version.TrimStart('v')
 $tags = 'bindata,sqlite,sqlite_unlock_notify'
@@ -58,8 +74,12 @@ $outFile = Join-Path $OutputDir ("gitea-patched-{0}-windows-amd64.exe" -f $ver)
 
 Push-Location $repo
 try {
-    $goVersion = (& $GoExe version) 2>&1
-    if ($LASTEXITCODE -ne 0) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $goVersion = (& $GoExe version 2>&1 | Out-String).Trim()
+    $goExit = $LASTEXITCODE
+    $ErrorActionPreference = $previous
+    if ($goExit -ne 0) {
         throw "Cannot run '$GoExe'. Install Go 1.27.x and put it on PATH (or pass -GoExe)."
     }
     Write-Host "Using $goVersion"
@@ -91,9 +111,9 @@ try {
         New-Item -ItemType Directory -Force $tmp | Out-Null
 
         Write-Host "Extracting embedded assets from $AssetsFrom"
-        & $AssetsFrom embedded extract --destination $tmp --overwrite '**' | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            throw "Asset extraction failed (exit $LASTEXITCODE). Is this a Gitea binary of version $ver?"
+        $exit = Invoke-Native $AssetsFrom @('embedded', 'extract', '--destination', $tmp, '--overwrite', '**')
+        if ($exit -ne 0) {
+            throw "Asset extraction failed (exit $exit). Is this a Gitea binary of version $ver?"
         }
 
         $srcPublic = Join-Path $tmp 'public'
@@ -106,16 +126,18 @@ try {
     }
 
     Write-Host 'Running go generate -tags bindata ...'
-    & $GoExe generate -tags bindata ./modules/migration ./modules/options ./modules/public ./modules/templates
-    if ($LASTEXITCODE -ne 0) {
-        throw "go generate failed (exit $LASTEXITCODE)."
+    $exit = Invoke-Native $GoExe @('generate', '-tags', 'bindata',
+        './modules/migration', './modules/options', './modules/public', './modules/templates')
+    if ($exit -ne 0) {
+        throw "go generate failed (exit $exit)."
     }
 
     Write-Host 'Building ...'
     $ldflags = "-s -w -X main.Version=$ver -X main.Tags=$tags"
-    & $GoExe build -trimpath -tags 'bindata sqlite sqlite_unlock_notify' -ldflags $ldflags -o $outFile .
-    if ($LASTEXITCODE -ne 0) {
-        throw "go build failed (exit $LASTEXITCODE)."
+    $exit = Invoke-Native $GoExe @('build', '-trimpath', '-tags', 'bindata sqlite sqlite_unlock_notify',
+        '-ldflags', $ldflags, '-o', $outFile, '.')
+    if ($exit -ne 0) {
+        throw "go build failed (exit $exit)."
     }
 
     $item = Get-Item $outFile
