@@ -47,19 +47,24 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Windows PowerShell turns native stderr output into terminating errors under
-# Stop, while go and gitea print progress there. Run them separately.
+# Stop, while go and gitea print progress there. Run them separately and return
+# only the exit code, printing the captured output when the call fails.
 function Invoke-Native {
     param([string]$FilePath, [string[]]$Arguments)
 
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        & $FilePath @Arguments
-        return $LASTEXITCODE
+        $output = & $FilePath @Arguments 2>&1
+        $code = $LASTEXITCODE
     }
     finally {
         $ErrorActionPreference = $previous
     }
+    if ($code -ne 0) {
+        $output | ForEach-Object { Write-Host $_ }
+    }
+    return $code
 }
 
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
