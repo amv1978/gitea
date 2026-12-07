@@ -112,7 +112,7 @@ func (t telegramConvertor) Push(p *api.PushPayload) (TelegramPayload, error) {
 func (t telegramConvertor) Issue(p *api.IssuePayload) (TelegramPayload, error) {
 	text, _, extraMarkdown, _ := getIssuesPayloadInfo(p, htmlLinkFormatter, true)
 	// TODO: at the moment the markdown can't be rendered easily because it has context-aware links (eg: attachments)
-	return createTelegramPayloadHTML(text + "\n\n" + html.EscapeString(extraMarkdown)), nil
+	return createTelegramPayloadHTMLWithCollapsibleBody(text, extraMarkdown), nil
 }
 
 // IssueComment implements PayloadConvertor IssueComment method
@@ -124,7 +124,7 @@ func (t telegramConvertor) IssueComment(p *api.IssueCommentPayload) (TelegramPay
 // PullRequest implements PayloadConvertor PullRequest method
 func (t telegramConvertor) PullRequest(p *api.PullRequestPayload) (TelegramPayload, error) {
 	text, _, extraMarkdown, _ := getPullRequestPayloadInfo(p, htmlLinkFormatter, true)
-	return createTelegramPayloadHTML(text + "\n" + html.EscapeString(extraMarkdown)), nil
+	return createTelegramPayloadHTMLWithCollapsibleBody(text, extraMarkdown), nil
 }
 
 // Review implements PayloadConvertor Review method
@@ -211,6 +211,21 @@ func createTelegramPayloadHTML(msgHTML string) TelegramPayload {
 	}
 }
 
+func createTelegramPayloadHTMLWithCollapsibleBody(text, body string) TelegramPayload {
+	sanitized := strings.TrimSpace(string(markup.Sanitize(text)))
+	sanitized = strings.NewReplacer("\r\n", "<br>", "\r", "<br>", "\n", "<br>").Replace(sanitized)
+	body = strings.TrimSpace(body)
+	if body != "" {
+		bodyHTML := html.EscapeString(body)
+		bodyHTML = strings.NewReplacer("\r\n", "<br>", "\r", "<br>", "\n", "<br>").Replace(bodyHTML)
+		sanitized += "<br><br><blockquote expandable>" + bodyHTML + "</blockquote>"
+	}
+	return TelegramPayload{
+		RichMessage: InputRichMessage{
+			HTML: sanitized,
+		},
+	}
+}
 func newTelegramRequest(_ context.Context, w *webhook_model.Webhook, t *webhook_model.HookTask) (*http.Request, []byte, error) {
 	u, err := url.Parse(w.URL)
 	if err != nil {
