@@ -70,6 +70,8 @@ jobs:
           echo "downloading $url"
           curl -fsSL -o /tmp/gitea-official "$url"
           chmod +x /tmp/gitea-official
+          # embedded extract requires the destination to exist
+          mkdir -p /tmp/embedded
           /tmp/gitea-official embedded extract --destination /tmp/embedded --overwrite '**'
           test -f /tmp/embedded/public/assets/.vite/manifest.json
           mkdir -p public
