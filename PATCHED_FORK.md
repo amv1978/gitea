@@ -110,6 +110,16 @@ TAGS="bindata sqlite sqlite_unlock_notify" make backend
 
 ### Установка
 
+Скрипт требует повышения прав (UAC): останавливает службу, сохраняет текущий
+`gitea.exe` как `gitea-<версия>-patched.exe`, подменяет бинарник, запускает
+службу и пишет лог в `dist\gitea-install.log`:
+
+```powershell
+.\scripts\install-patched.ps1 -Binary .\dist\gitea-patched-28.4.0-windows-amd64.exe
+```
+
+Вручную то же самое:
+
 ```powershell
 Stop-Service gitea
 Copy-Item D:\Tools\gitea\gitea.exe D:\Tools\gitea\gitea-<old>-unpatched.exe -Force
