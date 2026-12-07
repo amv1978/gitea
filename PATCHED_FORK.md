@@ -70,7 +70,10 @@ overlay добавлены принудительно (`git add -f`). Конфл
 
 ## Сборка
 
-Нужен **Go 1.27.4** (см. `go.mod`, toolchain) и C-компилятор для SQLite.
+Нужен **Go 1.27.4** (см. `go.mod`, toolchain) и C-компилятор для SQLite —
+на Windows подойдёт портативный MinGW-w64 (WinLibs UCRT POSIX), на Linux —
+штатный gcc.
+
 Перед `go build` нужны фронтенд-ассеты: их проще всего взять из официального
 релизного бинарника того же тега.
 
@@ -117,6 +120,8 @@ Start-Service gitea
 Проверки: `gitea --version` → `<ver>` и теги; главная страница `200`;
 `/assets/custom/project-done-drop.css` → `200`; issue → Telegram приходит со
 свёрнутым описанием; drag карточки в `Done` работает.
+
+Автоматически: `.\scripts\verify-install.ps1 -ExpectedVersion <ver>`.
 
 ## Обновление на новый релиз upstream
 
