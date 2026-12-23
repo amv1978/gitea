@@ -71,7 +71,17 @@ try {
         Write-Log "backup: $backup"
     }
 
-    Copy-Item $binaryPath $target -Force
+    # The executable handle can outlive the stopped service by a few seconds.
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            Copy-Item $binaryPath $target -Force
+            break
+        }
+        catch {
+            if ($attempt -ge 30) { throw }
+            Start-Sleep -Seconds 1
+        }
+    }
     Write-Log "installed: $target"
 
     Write-Log "starting $ServiceName"

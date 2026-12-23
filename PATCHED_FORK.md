@@ -12,7 +12,8 @@
 
 | Ветка | База | Коммиты |
 |---|---|---|
-| `patches/v28.4.0` | тег `v28.4.0` | telegram-спойлер, скрытая колонка `Done`, custom-overlay |
+| `patches/v28.5.0` | тег `v28.5.0` | текущая: те же патчи, перенесены без конфликтов |
+| `patches/v28.4.0` | тег `v28.4.0` | архив (первая ветка на 28.x) |
 
 ### 1. Telegram: сворачиваемое описание issue/PR
 
@@ -81,12 +82,12 @@ overlay добавлены принудительно (`git add -f`). Конфл
 
 ```powershell
 # официальный бинарник можно скачать автоматически
-.\scripts\build-patched.ps1 -Version 28.4.0
+.\scripts\build-patched.ps1 -Version 28.5.0
 
 # или указать локальный файл (например, уже скачанный релиз)
-.\scripts\build-patched.ps1 -Version 28.4.0 -AssetsFrom D:\Tools\gitea\gitea-28.4.0-unpatched.exe
+.\scripts\build-patched.ps1 -Version 28.5.0 -AssetsFrom D:\Tools\gitea\gitea-28.5.0-unpatched.exe
 
-# результат: dist\gitea-patched-28.4.0-windows-amd64.exe
+# результат: dist\gitea-patched-28.5.0-windows-amd64.exe
 ```
 
 Скрипт делает ровно то, что описано в `D:\Tools\GITEA_PATCH.md`:
@@ -115,7 +116,7 @@ TAGS="bindata sqlite sqlite_unlock_notify" make backend
 службу и пишет лог в `dist\gitea-install.log`:
 
 ```powershell
-.\scripts\install-patched.ps1 -Binary .\dist\gitea-patched-28.4.0-windows-amd64.exe
+.\scripts\install-patched.ps1 -Binary .\dist\gitea-patched-28.5.0-windows-amd64.exe
 ```
 
 Вручную то же самое:
@@ -136,24 +137,21 @@ Start-Service gitea
 ## Обновление на новый релиз upstream
 
 ```powershell
-.\scripts\sync-upstream.ps1 -FromTag v28.4.0 -ToTag v28.5.0
+.\scripts\sync-upstream.ps1 -FromTag v28.5.0 -ToTag v28.6.0
 ```
 
-Скрипт: `git fetch upstream --tags`, создаёт `patches/v28.5.0` от тега,
-cherry-pick'ает наши коммиты и проверяет сборку (`go build` с `-n` для
-компиляции пакетов, затронутых патчами). Конфликты почти гарантированы только
-в `routers/web/repo/projects.go` — это единственное место, где upstream активно
-меняет код рядом с нашими хунками.
+Скрипт: `git fetch upstream --tags`, создаёт `patches/v28.6.0` от тега,
+cherry-pick'ает наши коммиты, затем компилирует затронутые патчами пакеты.
+Конфликты возможны только в `routers/web/repo/projects.go` — единственном
+месте, где upstream активно меняет код рядом с нашими хунками.
+
+Проверка результата после переноса: `git diff --stat v28.6.0..HEAD` должен
+показывать только наши файлы (telegram.go, project.go, projects.go,
+view.tmpl, `custom/`, `scripts/`, `patches/`), а CI на ветке — быть зелёным.
 
 ## Проверка патчей
 
-```powershell
-# патчи должны применяться на исходный тег без fuzz
-git checkout -b test-apply v28.4.0
-git apply --check patches/28.3.0/telegram-spoiler.patch
-git apply --check patches/28.3.0/hide-done-column.patch
-```
-
 Исходные `.patch`-файлы (созданы под v28.3.0) сохранены в `patches/28.3.0/`
-для истории. На v28.4.0 telegram-патч применяется чисто, kanban-патч — со
-смещением 6 строк.
+для истории. Актуальные патчи живут коммитами в ветках `patches/v<версия>`;
+на v28.4.0 и v28.5.0 они перенесены без конфликтов (в 28.5.0 ни один из
+затронутых файлов upstream не менялся).
